@@ -173,6 +173,7 @@ contains
     ! !USES:
     use EDMortalityFunctionsMod , only : mortality_rates
     use EDMortalityFunctionsMod , only : ExemptTreefallDist
+    use EDMortalityFunctionsMod , only : UpdateConspecificCrownArea
 
     ! loging flux
     use EDLoggingMortalityMod , only : LoggingMortality_frac
@@ -237,6 +238,10 @@ contains
 
     ! get available biomass for harvest for all patches
     call get_harvestable_carbon(site_in, bc_in%site_area, bc_in%hlm_harvest_catnames, harvestable_forest_c)
+
+    ! Diagnose site-level crown area by PFT, used by the conspecific negative
+    ! density dependent mortality term in mortality_rates
+    call UpdateConspecificCrownArea(site_in)
  
     currentPatch => site_in%oldest_patch
     do while (associated(currentPatch))   

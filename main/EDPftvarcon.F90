@@ -113,6 +113,10 @@ module EDPftvarcon
      real(r8), allocatable :: mort_upthresh_cstarvation(:) ! threshold for storage biomass (relative to target leaf biomass) above which carbon starvation is zero
      real(r8), allocatable :: hf_sm_threshold(:)         ! soil moisture (btran units) at which drought mortality begins for non-hydraulic model
      real(r8), allocatable :: hf_flc_threshold(:)        ! plant fractional loss of conductivity at which drought mortality begins for hydraulic model
+     real(r8), allocatable :: mort_cndd_max(:)           ! maximum (asymptotic) conspecific negative density dependent
+                                                         ! mortality rate [1/yr]. Zero turns this term off.
+     real(r8), allocatable :: mort_cndd_ca_half(:)       ! conspecific crown area (per ground area) at which CNDD
+                                                         ! mortality reaches half of mort_cndd_max [m2 m-2]
 
      real(r8), allocatable :: germination_rate(:)        ! Fraction of seed mass germinating per year (yr-1)
      real(r8), allocatable :: seed_decay_rate(:)         ! Fraction of seed mass (both germinated and
@@ -526,6 +530,14 @@ contains
     param_p => pstruct%GetParamFromName('fates_mort_hf_flc_threshold')
     allocate(EDPftvarcon_inst%hf_flc_threshold(numpft))
     EDPftvarcon_inst%hf_flc_threshold(:) = param_p%r_data_1d(:)
+
+    param_p => pstruct%GetParamFromName('fates_mort_cndd_max')
+    allocate(EDPftvarcon_inst%mort_cndd_max(numpft))
+    EDPftvarcon_inst%mort_cndd_max(:) = param_p%r_data_1d(:)
+
+    param_p => pstruct%GetParamFromName('fates_mort_cndd_ca_half')
+    allocate(EDPftvarcon_inst%mort_cndd_ca_half(numpft))
+    EDPftvarcon_inst%mort_cndd_ca_half(:) = param_p%r_data_1d(:)
     
     param_p => pstruct%GetParamFromName('fates_recruit_seed_germination_rate')
     allocate(EDPftvarcon_inst%germination_rate(numpft))
@@ -883,6 +895,8 @@ contains
         write(fates_log(),fmt0) 'mort_upthresh_cstarvation = ',EDPftvarcon_inst%mort_upthresh_cstarvation
         write(fates_log(),fmt0) 'hf_sm_threshold = ',EDPftvarcon_inst%hf_sm_threshold
         write(fates_log(),fmt0) 'hf_flc_threshold = ',EDPftvarcon_inst%hf_flc_threshold
+        write(fates_log(),fmt0) 'mort_cndd_max = ',EDPftvarcon_inst%mort_cndd_max
+        write(fates_log(),fmt0) 'mort_cndd_ca_half = ',EDPftvarcon_inst%mort_cndd_ca_half
  
         write(fates_log(),fmt0) 'germination_timescale = ',EDPftvarcon_inst%germination_rate
         write(fates_log(),fmt0) 'seed_decay_turnover = ',EDPftvarcon_inst%seed_decay_rate
@@ -991,6 +1005,23 @@ contains
      npft = size(EDPftvarcon_inst%freezetol,1)
 
      if(.not.is_master) return
+
+     ! Check conspecific negative density dependent mortality parameters
+     do ipft = 1,npft
+        if ( EDPftvarcon_inst%mort_cndd_max(ipft) < 0._r8 ) then
+           write(fates_log(),*) 'fates_mort_cndd_max must be >= 0 (0 turns CNDD mortality off)'
+           write(fates_log(),*) 'pft: ',ipft,' fates_mort_cndd_max: ',EDPftvarcon_inst%mort_cndd_max(ipft)
+           write(fates_log(),*) 'Aborting'
+           call endrun(msg=errMsg(sourcefile, __LINE__))
+        end if
+        if ( EDPftvarcon_inst%mort_cndd_max(ipft) > nearzero .and. &
+             EDPftvarcon_inst%mort_cndd_ca_half(ipft) <= nearzero ) then
+           write(fates_log(),*) 'When fates_mort_cndd_max > 0, fates_mort_cndd_ca_half must be > 0'
+           write(fates_log(),*) 'pft: ',ipft,' fates_mort_cndd_ca_half: ',EDPftvarcon_inst%mort_cndd_ca_half(ipft)
+           write(fates_log(),*) 'Aborting'
+           call endrun(msg=errMsg(sourcefile, __LINE__))
+        end if
+     end do
 
      select case (hlm_parteh_mode)
      case (carbon_nitrogen_phosphorus)

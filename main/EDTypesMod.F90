@@ -582,6 +582,12 @@ module EDTypesMod
      ! Canopy Spread
      real(r8) ::  spread                                          ! dynamic canopy allometric term [unitless]
 
+     ! Conspecific negative density dependent (CNDD) mortality
+     real(r8) ::  cndd_ca_pft(maxpft)                             ! site-level crown area of each PFT, used to
+                                                                  ! drive conspecific density dependent mortality.
+                                                                  ! Diagnosed daily from vegetation state prior
+                                                                  ! to mortality calculations [m2 crown / m2 ground]
+
      ! Seed dispersal
       real(r8), allocatable :: seed_out(:)                               ! amount of seed leaving the site [kg/site/day]
       real(r8), allocatable :: seed_in(:)                                ! amount of seed dispersed into the site from neighbouring cells  [kg/site/day]

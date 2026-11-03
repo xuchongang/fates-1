@@ -421,6 +421,9 @@ contains
     ! canopy spread
     site_in%spread = 0._r8
 
+    ! conspecific crown area for density dependent mortality
+    site_in%cndd_ca_pft(:) = 0._r8
+
 
     site_in%area_pft(:,:) = 0._r8
     site_in%area_bareground = 0._r8

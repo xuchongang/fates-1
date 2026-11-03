@@ -1052,6 +1052,20 @@
       "units": "1/yr",
       "data": [0.014, 0.014, 0.014, 0.014, 0.014, 0.014, 0.014, 0.014, 0.014, 0.016, 0.01, 0.014, 0.014, 0.014]
     },
+    "fates_mort_cndd_ca_half": {
+      "dtype": "float",
+      "dims": ["fates_pft"],
+      "long_name": "conspecific crown area per ground area (all canopy layers, site level) at which conspecific negative density dependent (CNDD) mortality reaches half of fates_mort_cndd_max. Only used when fates_mort_cndd_max > 0.",
+      "units": "m2 m-2",
+      "data": [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5]
+    },
+    "fates_mort_cndd_max": {
+      "dtype": "float",
+      "dims": ["fates_pft"],
+      "long_name": "maximum conspecific negative density dependent (CNDD) mortality rate, a saturating function of the PFT's own site-level crown area. Added to background mortality. Set to 0 to turn off.",
+      "units": "1/yr",
+      "data": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    },
     "fates_mort_freezetol": {
       "dtype": "float",
       "dims": ["fates_pft"],

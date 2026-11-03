@@ -11,6 +11,8 @@ module EDMortalityFunctionsMod
    use EDPftvarcon           , only : EDPftvarcon_inst
    use FatesCohortMod        , only : fates_cohort_type
    use EDTypesMod            , only : ed_site_type
+   use EDTypesMod            , only : AREA_INV
+   use FatesPatchMod         , only : fates_patch_type
    use EDParamsMod,            only : maxpft
    use FatesConstantsMod     , only : itrue,ifalse
    use FatesConstantsMod     , only : cstarvation_model_lin
@@ -47,6 +49,8 @@ module EDMortalityFunctionsMod
    public :: mortality_rates
    public :: Mortality_Derivative
    public :: ExemptTreefallDist
+   public :: UpdateConspecificCrownArea
+   public :: ConspecificDensityMortality
    
    ! ============================================================================
    ! 10/30/09: Created by Rosie Fisher
@@ -271,6 +275,15 @@ contains
        frmort = 0._r8
     endif
 
+    ! Conspecific negative density dependent (CNDD) mortality.
+    ! This is a stabilizing (Janzen-Connell type) term that increases mortality
+    ! of a PFT as its own site-level crown area increases. It is folded into
+    ! the background mortality term so that it is carried through cohort
+    ! fusion, restarts and the existing history diagnostics (e.g. M1 / bmort).
+    ! It is zero (off) when fates_mort_cndd_max is zero.
+    bmort = bmort + ConspecificDensityMortality(cohort_in%pft, &
+         site_in%cndd_ca_pft(cohort_in%pft))
+
     if (test_zero_mortality) then
        cmort = 0.0_r8
        hmort = 0.0_r8
@@ -449,6 +462,89 @@ contains
       
    return
  end subroutine get_thaw_layer_index
+
+  ! =====================================================================================
+
+  function ConspecificDensityMortality(ipft, ca_conspecific) result(cnddmort)
+
+    ! ----------------------------------------------------------------------------------
+    ! Conspecific negative density dependent (CNDD) mortality rate [1/yr].
+    !
+    ! A saturating (Michaelis-Menten) function of the site-level crown area of the
+    ! PFT itself, expressed as crown area per unit ground area [m2 crown / m2 ground]:
+    !
+    !     cnddmort = mort_cndd_max * CA_pft / (CA_pft + mort_cndd_ca_half)
+    !
+    ! Because each PFT is penalized only by its own abundance, a PFT that becomes
+    ! dominant suffers higher mortality, while a rare PFT has a per-capita advantage.
+    ! This is the stabilizing niche mechanism needed for PFT coexistence.
+    !
+    ! Setting fates_mort_cndd_max = 0 for a PFT turns the term off for that PFT
+    ! (the default), which reproduces the previous model behavior exactly.
+    ! ----------------------------------------------------------------------------------
+
+    integer,  intent(in) :: ipft           ! plant functional type index
+    real(r8), intent(in) :: ca_conspecific ! site-level crown area of this PFT [m2 m-2]
+    real(r8)             :: cnddmort       ! CNDD mortality rate [1/yr]
+
+    real(r8) :: cndd_max     ! maximum CNDD mortality rate [1/yr]
+    real(r8) :: cndd_ca_half ! half-saturation crown area [m2 m-2]
+
+    cndd_max     = EDPftvarcon_inst%mort_cndd_max(ipft)
+    cndd_ca_half = EDPftvarcon_inst%mort_cndd_ca_half(ipft)
+
+    if ( cndd_max > nearzero .and. ca_conspecific > nearzero ) then
+       cnddmort = cndd_max * ca_conspecific / (ca_conspecific + cndd_ca_half)
+    else
+       cnddmort = 0.0_r8
+    end if
+
+    return
+  end function ConspecificDensityMortality
+
+  ! =====================================================================================
+
+  subroutine UpdateConspecificCrownArea(site_in)
+
+    ! ----------------------------------------------------------------------------------
+    ! Diagnose the site-level crown area of each PFT per unit ground area [m2 m-2].
+    ! This drives the conspecific negative density dependent mortality term. It must
+    ! be called before mortality_rates is evaluated for the day (it is called at the
+    ! top of disturbance_rates). It uses the cohort crown area (c_area) that was last
+    ! updated by canopy_structure, and sums all canopy layers, so values can exceed 1.
+    ! This is the same quantity as the FATES_CROWNAREA_PF history variable.
+    ! The value is diagnosed from the vegetation state, so it does not need to be
+    ! saved to the restart file.
+    ! ----------------------------------------------------------------------------------
+
+    type(ed_site_type), intent(inout), target :: site_in
+
+    type(fates_patch_type),  pointer :: currentPatch
+    type(fates_cohort_type), pointer :: currentCohort
+    integer :: ipft
+
+    site_in%cndd_ca_pft(:) = 0.0_r8
+
+    ! Skip the calculation when no PFT uses the term
+    if ( .not. any(EDPftvarcon_inst%mort_cndd_max(:) > nearzero) ) return
+
+    currentPatch => site_in%oldest_patch
+    do while (associated(currentPatch))
+       currentCohort => currentPatch%shortest
+       do while (associated(currentCohort))
+          ipft = currentCohort%pft
+          ! total crown area of the cohort [m2]
+          site_in%cndd_ca_pft(ipft) = site_in%cndd_ca_pft(ipft) + currentCohort%c_area
+          currentCohort => currentCohort%taller
+       end do
+       currentPatch => currentPatch%younger
+    end do
+
+    ! Convert from [m2 per notional site area] to [m2 crown / m2 ground]
+    site_in%cndd_ca_pft(:) = site_in%cndd_ca_pft(:) * AREA_INV
+
+    return
+  end subroutine UpdateConspecificCrownArea
 
 
   ! =====================================================================================
